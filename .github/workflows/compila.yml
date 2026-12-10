@@ -1,0 +1,40 @@
+name: Compila Uriel per iPhone
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  compila:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepara il progetto
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compila (senza firma, la firma la mette SideStore)
+        run: |
+          set -o pipefail
+          xcodebuild -project Uriel.xcodeproj -target Uriel -configuration Release -sdk iphoneos \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -60
+      - name: Crea il file Uriel.ipa
+        run: |
+          mkdir Payload
+          cp -R build/Release-iphoneos/Uriel.app Payload/
+          zip -qry Uriel.ipa Payload
+          ls -la Uriel.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Uriel-ipa
+          path: Uriel.ipa
+      - name: Pubblica la versione da scaricare
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.${{ github.run_number }}
+          name: Uriel per iPhone 1.${{ github.run_number }}
+          body: Scarica Uriel.ipa e aprilo con SideStore.
+          files: Uriel.ipa
