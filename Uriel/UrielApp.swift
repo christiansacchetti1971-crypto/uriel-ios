@@ -41,6 +41,7 @@ struct WebUriel: UIViewRepresentable {
             contenuti.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
         contenuti.add(context.coordinator.ascolto, name: "uriel")
+        contenuti.add(context.coordinator.voce, name: "urielVoce")
         conf.userContentController = contenuti
 
         let web = WKWebView(frame: .zero, configuration: conf)
@@ -53,6 +54,7 @@ struct WebUriel: UIViewRepresentable {
         web.uiDelegate = context.coordinator
         if #available(iOS 16.4, *) { web.isInspectable = true }
         context.coordinator.ascolto.web = web
+        context.coordinator.voce.web = web
         context.coordinator.web = web
 
         web.load(URLRequest(url: Indirizzi.casa))
@@ -64,6 +66,7 @@ struct WebUriel: UIViewRepresentable {
 
 final class Coordinatore: NSObject, WKNavigationDelegate, WKUIDelegate {
     let ascolto = Ascolto()
+    let voce = Voce()
     weak var web: WKWebView?
 
     func webView(_ webView: WKWebView, decidePolicyFor azione: WKNavigationAction,
