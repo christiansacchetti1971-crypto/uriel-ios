@@ -51,3 +51,8 @@ jobs:
           name: Uriel per iPhone 1.${{ github.run_number }}
           body: Scarica Uriel.ipa e aprilo con SideStore.
           files: Uriel.ipa
+  prova-linux:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "le macchine Linux di GitHub funzionano"
