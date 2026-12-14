@@ -1,37 +1,42 @@
-/* Uriel nativo: il microfono lo gestisce l'iPhone (riconoscimento vocale Apple),
-   non Safari. Questo ponte sostituisce il riconoscimento del browser con quello
-   dell'app, con gli stessi nomi, così il codice di Uriel non cambia. */
+/* Uriel nativo, versione 2: microfono e voce li gestisce SOLO l'iPhone (Conversazione.swift).
+   La pagina chiede "parla", "ascolta", "zitto" e riceve gli eventi; non tocca mai l'audio da sola.
+
+   window.UrielVoceNativa = {
+     versione: 2,
+     suEvento(f)                    f(evento, dati) per ogni evento dell'iPhone
+     parla(id, testo, velocita)     mette una frase in coda
+     zitto()                        ferma subito la voce e svuota la coda
+     ascolta(turno, silenzio)       apre il microfono (se sta parlando, appena ha finito)
+     fermaAscolto()                 consegna subito quello che ha sentito
+     annullaAscolto()               chiude il microfono senza consegnare
+     diagnosi() -> Promise {righe, stato, voce}
+   } */
 (function () {
-  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.uriel;
+  const h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.urielAudio;
   if (!h) return;
-  let corrente = null;
-  const invia = cmd => { try { h.postMessage({ cmd }); } catch (e) {} };
-  class AscoltoNativo {
-    constructor() { this.lang = "it-IT"; this.continuous = true; this.interimResults = true; this.maxAlternatives = 1; this._on = false; this.onstart = this.onresult = this.onerror = this.onend = null; }
-    start() {
-      if (this._on) throw new DOMException("già in ascolto", "InvalidStateError");
-      if (corrente && corrente !== this) corrente._on = false;   /* un ascolto vecchio rimasto appeso: lo sostituisco */
-      corrente = this; this._on = true; invia("start");
-    }
-    stop() { if (corrente === this && this._on) invia("stop"); }
-    abort() { if (corrente === this && this._on) invia("abort"); }
-    addEventListener(n, f) { this["on" + n] = f; }
-    removeEventListener() {}
-  }
-  window.__urielNativo = (ev, d) => {
-    const r = corrente; if (!r) return;
-    try {
-      if (ev === "start") { r.onstart && r.onstart({}); }
-      else if (ev === "result") {
-        const alt = [{ transcript: d.text, confidence: 1 }]; alt.isFinal = !!d.final;
-        r.onresult && r.onresult({ results: [alt], resultIndex: 0 });
-      }
-      else if (ev === "error") { r.onerror && r.onerror({ error: d.error }); }
-      else if (ev === "end") { r._on = false; if (corrente === r) corrente = null; r.onend && r.onend({}); }
-    } catch (e) { console.error(e); }
+  const invia = o => { try { h.postMessage(o); } catch (e) {} };
+  let ascoltatore = null, attesaDiagnosi = [];
+  window.__urielAudio = (ev, d) => {
+    d = d || {};
+    if (ev === "diagnosi") { const a = attesaDiagnosi; attesaDiagnosi = []; a.forEach(f => f(d)); }
+    try { if (ascoltatore) ascoltatore(ev, d); } catch (e) { console.error(e); }
   };
-  window.SpeechRecognition = window.webkitSpeechRecognition = AscoltoNativo;
-  /* il permesso del microfono lo chiede l'app, una volta sola */
+  window.UrielVoceNativa = {
+    versione: 2,
+    suEvento(f) { ascoltatore = f; },
+    parla(id, testo, velocita) { invia({ cmd: "parla", id, testo: String(testo || ""), velocita: velocita || 0 }); },
+    zitto() { invia({ cmd: "zitto" }); },
+    ascolta(turno, silenzio) { invia({ cmd: "ascolta", turno, silenzio: silenzio || 0 }); },
+    fermaAscolto() { invia({ cmd: "fermaAscolto" }); },
+    annullaAscolto() { invia({ cmd: "annullaAscolto" }); },
+    diagnosi() {
+      return new Promise(ok => {
+        attesaDiagnosi.push(ok); invia({ cmd: "diagnosi" });
+        setTimeout(() => { const i = attesaDiagnosi.indexOf(ok); if (i >= 0) { attesaDiagnosi.splice(i, 1); ok({ righe: ["(l'app non risponde)"], stato: "", voce: "" }); } }, 3000);
+      });
+    }
+  };
+  /* la pagina non deve mai toccare l'audio dell'iPhone: niente microfono del browser, niente cambi di sessione */
   try { if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] }); } catch (e) {}
-  window.urielNativo = true;
+  try { Object.defineProperty(navigator, "audioSession", { value: undefined, configurable: true }); } catch (e) {}
 })();

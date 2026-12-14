@@ -2,10 +2,10 @@ import SwiftUI
 import WebKit
 
 /// Uriel per iPhone: la stessa Uriel di sempre (grafica, cervello, voce, tarocchi),
-/// aperta dentro un'app vera, con il microfono gestito dall'iPhone.
+/// aperta dentro un'app vera: microfono e voce li gestisce l'iPhone (Conversazione), mai la pagina.
 @main
 struct UrielApp: App {
-    init() { Audio.prepara() }
+    init() { SessioneAudio.configura() }
 
     var body: some Scene {
         WindowGroup {
@@ -40,7 +40,7 @@ struct WebUriel: UIViewRepresentable {
            let js = try? String(contentsOf: url, encoding: .utf8) {
             contenuti.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        contenuti.add(context.coordinator.ascolto, name: "uriel")
+        contenuti.add(context.coordinator.conversazione, name: "urielAudio")
         conf.userContentController = contenuti
 
         let web = WKWebView(frame: .zero, configuration: conf)
@@ -52,7 +52,7 @@ struct WebUriel: UIViewRepresentable {
         web.navigationDelegate = context.coordinator
         web.uiDelegate = context.coordinator
         if #available(iOS 16.4, *) { web.isInspectable = true }
-        context.coordinator.ascolto.web = web
+        context.coordinator.conversazione.web = web
         context.coordinator.web = web
 
         web.load(URLRequest(url: Indirizzi.casa))
@@ -63,7 +63,7 @@ struct WebUriel: UIViewRepresentable {
 }
 
 final class Coordinatore: NSObject, WKNavigationDelegate, WKUIDelegate {
-    let ascolto = Ascolto()
+    let conversazione = Conversazione()
     weak var web: WKWebView?
 
     func webView(_ webView: WKWebView, decidePolicyFor azione: WKNavigationAction,

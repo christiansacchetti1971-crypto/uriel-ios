@@ -1,7 +1,7 @@
 name: Compila Uriel per iPhone
 on:
   push:
-    branches: [main]
+    branches: [main, voce-nuova]
   workflow_dispatch:
 permissions:
   contents: write
@@ -20,7 +20,19 @@ jobs:
           set -o pipefail
           xcodebuild -project Uriel.xcodeproj -target Uriel -configuration Release -sdk iphoneos \
             CURRENT_PROJECT_VERSION=${{ github.run_number }} \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -60
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee compilazione.log | tail -60
+      - name: Se la compilazione fallisce, salva gli errori in un ramo da leggere
+        if: failure()
+        run: |
+          grep -E "error:|warning: .*(deprecated|unavailable)" compilazione.log | head -80 > errori.txt || true
+          tail -120 compilazione.log >> errori.txt || true
+          git config user.name "compilatore"
+          git config user.email "compilatore@users.noreply.github.com"
+          git checkout --orphan errori-compilazione
+          git rm -rf --cached . > /dev/null
+          git add errori.txt
+          git commit -m "errori di compilazione ${{ github.sha }}"
+          git push -f origin errori-compilazione
       - name: Crea il file Uriel.ipa
         run: |
           mkdir Payload
@@ -32,6 +44,7 @@ jobs:
           name: Uriel-ipa
           path: Uriel.ipa
       - name: Pubblica la versione da scaricare
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.${{ github.run_number }}
