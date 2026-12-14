@@ -188,7 +188,7 @@ final class Parlato: NSObject, AVSpeechSynthesizerDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: g)
 
         let formato = formatoSuono
-        var convertitore: AVAudioConverter?
+        let scatola = Scatola()
         scrittore.write(enunciato(testo)) { [weak self] buffer in
             // qui siamo sul thread della sintesi: converto subito, poi passo al thread principale
             guard let pcm = buffer as? AVAudioPCMBuffer else { return }
@@ -196,10 +196,10 @@ final class Parlato: NSObject, AVSpeechSynthesizerDelegate {
                 DispatchQueue.main.async { self?.sintesiConclusa(mia) }
                 return
             }
-            if convertitore == nil || convertitore?.inputFormat != pcm.format {
-                convertitore = AVAudioConverter(from: pcm.format, to: formato)
+            if scatola.convertitore == nil || scatola.convertitore?.inputFormat != pcm.format {
+                scatola.convertitore = AVAudioConverter(from: pcm.format, to: formato)
             }
-            guard let c = convertitore, let pronto = Parlato.converti(pcm, c, formato) else { return }
+            guard let c = scatola.convertitore, let pronto = Parlato.converti(pcm, c, formato) else { return }
             DispatchQueue.main.async { self?.suona(pronto, mia) }
         }
     }
@@ -208,11 +208,11 @@ final class Parlato: NSObject, AVSpeechSynthesizerDelegate {
         let rapporto = f.sampleRate / b.format.sampleRate
         let capienza = AVAudioFrameCount(Double(b.frameLength) * rapporto) + 1024
         guard let fuori = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: capienza) else { return nil }
-        var dato = false
+        let dato = Scatola()
         var errore: NSError?
         let esito = c.convert(to: fuori, error: &errore) { _, stato in
-            if dato { stato.pointee = .noDataNow; return nil }
-            dato = true
+            if dato.fatto { stato.pointee = .noDataNow; return nil }
+            dato.fatto = true
             stato.pointee = .haveData
             return b
         }
@@ -334,4 +334,10 @@ final class Parlato: NSObject, AVSpeechSynthesizerDelegate {
             self.chiudiFrase(interrotta: false)
         }
     }
+}
+
+/// piccolo contenitore per i dati che la sintesi usa sul suo thread
+private final class Scatola: @unchecked Sendable {
+    var convertitore: AVAudioConverter?
+    var fatto = false
 }
